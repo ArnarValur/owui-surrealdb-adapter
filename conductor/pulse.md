@@ -1,16 +1,17 @@
 # Pulse — owui-surrealdb-adapter
 
-> **Updated:** 2026-10-14 — v0.5.0 passed on the PlutoII bench and was tagged
+> **Updated:** 2026-10-14 (evening) — Saturn on v0.5.0; both machines on OWUI 0.12.1
 > State only, cap ~60 lines. Rewritten from scratch at every checkpoint —
 > if you are appending to this file, you are doing it wrong.
 
 ## 📍 Now — what runs where
 
-- Canonical repo: `~/Projects/owui-surrealdb-adapter`. Branch `release/v0.5.0` (not merged to `main`, not pushed). Tags `v0.1.0`, `v0.2.0`, `v0.5.0`.
-- PlutoII bench: `owui-pluto` runs `owui-surrealdb:v0.5.0-cuda` (image `09e282d50d76`, OWUI 0.11.3-cuda + 2 Gemini hotpatches) from `~/Saturn/docker/owui-pluto/docker-compose.yml`, port 3000.
-- Bench SurrealDB: `pluto-surrealdb` **3.2.4** (since 2026-10-14, mirrors Saturn), compose `~/Docker/pluto-compose.yml`, volume `docker_surrealdb-data`. Pre-upgrade backup in `~/backups/pluto-surrealdb-2026-10-14/`.
-- Saturn still runs `owui-surrealdb:v0.4.x-cuda` from the deprecated copy `~/Saturn/owui-surrealdb-adapter/`.
-- Tests: 186 passed on SurrealDB 3.2.4. Bench acceptance a–f all pass (`E2E_CHECKLIST.md`, 2026-10-14).
+- Canonical repo: `~/Projects/owui-surrealdb-adapter`, `main` (release/v0.5.0 merged). Tags `v0.1.0`, `v0.2.0`, `v0.5.0`. Dockerfile now builds on OWUI `0.12.1-cuda`.
+- PlutoII bench: `owui-pluto` runs `owui-surrealdb:v0.5.0-owui0.12.1-cuda` (OWUI 0.12.1 + 2 Gemini hotpatches, both anchors still match) from `~/Saturn/docker/owui-pluto/docker-compose.yml`, port 3000. Pre-upgrade backup `~/backups/owui-pluto-2026-10-14-pre-0.12.1/`.
+- Bench SurrealDB: `pluto-surrealdb` **3.2.4**, compose `~/Docker/pluto-compose.yml`, volume `docker_surrealdb-data`.
+- Saturn: `open-webui` runs `owui-surrealdb:v0.5.0-owui0.12.1-cuda` from `/srv/saturn-docker/owui/docker-compose.yml` (needs `sudo docker compose`, `.env` is 600). Build source `/srv/saturn-docker/owui/adapter-v0.5.0/` (git archive of v0.5.0, FROM bumped to 0.12.1). Old `v0.4.1-cuda` image kept for rollback. Backup `/srv/saturn-docker/owui/backups/2026-10-14-pre-v0.5.0/` (OWUI 0.11.3 data).
+- Smoke checks 2026-10-14 on both: KBs listed, `has_collection` true, insert→search→delete_collection round trip OK.
+- Tests: 186 passed on SurrealDB 3.2.4. Bench acceptance a–f pass on OWUI 0.11.3 (not re-run on 0.12.1).
 
 ## 🚀 Active tracks
 
@@ -22,10 +23,9 @@
 
 ## 📋 Next queue
 
-1. Merge `release/v0.5.0` into `main` and push (repo + tag) — Arnar's call.
-2. Saturn deploy of v0.5.0 — separate task.
-3. Retire `~/Saturn/owui-surrealdb-adapter/` once Saturn runs v0.5.0.
-4. OWUI 0.12 upgrade as its own step after Saturn is on v0.5.0 (re-check both hotpatches against 0.12).
+1. Re-run bench acceptance a–f on OWUI 0.12.1 (only smoke checks done so far).
+2. Retire `~/Saturn/owui-surrealdb-adapter/` (deprecated copy; has uncommitted edits — look before deleting).
+3. Once 0.12.1 has run a week cleanly: drop Saturn's `v0.4.1-cuda` / `v0.5.0-cuda` images and old backups.
 
 ## 📌 Parked
 
