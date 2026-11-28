@@ -10,7 +10,7 @@ This is an attempt to do just that. But with a small twist. Im hoping maybe I ca
 
 ### Docker (recommended)
 
-The adapter ships as a Docker overlay — it extends the official Open WebUI image (`ghcr.io/open-webui/open-webui:0.11.3-cuda`), no fork needed. The image build also applies two Gemini streaming fixes from `hotpatches/` to Open WebUI itself.
+The adapter ships as a Docker overlay — it extends the official Open WebUI image (`ghcr.io/open-webui/open-webui:0.13.5-cuda`), no fork needed. The image build also applies two Gemini streaming fixes from `hotpatches/` to Open WebUI itself.
 
 ```bash
 # Clone and start
@@ -87,6 +87,20 @@ pytest tests/ --ignore=tests/test_live_integration.py \
 pytest tests/
 ```
 
+## Upgrading Open WebUI
+
+See [docs/UPGRADING.md](docs/UPGRADING.md): where the adapter hooks into OWUI,
+what to check in each upstream release, backup, test on PlutoII, then Saturn.
+
+## Maintenance routine
+
+- **Weekly (automatic):** a check compares the running OWUI version with the latest
+  upstream release and flags it when a new one is out.
+- **On a new release:** read the release notes, run step 1 of the upgrade checklist
+  (does it touch `retrieval/vector/*`, `utils/middleware.py`, or add migrations?), then
+  build. A broken patch anchor fails the build, so a green build means the patches applied.
+- **Monthly:** confirm the nightly backups exist and run the restore test once.
+
 ## Troubleshooting
 
 | Problem | Cause | Fix |
@@ -101,7 +115,7 @@ pytest tests/
 - ✅ All 9 VectorDBBase methods implemented
 - ✅ Production hardened — SQL injection prevention, reconnect logic, thread safety
 - ✅ 186 tests passing (unit, hardening and live integration)
-- ✅ Docker overlay — extends OWUI 0.11.3-cuda, no fork needed
+- ✅ Docker overlay — extends OWUI 0.13.5-cuda, no fork needed
 - ✅ Full RAG pipeline verified: upload → embed → HNSW → KNN search → cited answer
 - ❌ Upstream: Open WebUI PR #22287 (SurrealDB as a VectorDB) was refused by the maintainer over SurrealDB's BSL licence. The goal is now a standalone overlay package, maintained here.
 
