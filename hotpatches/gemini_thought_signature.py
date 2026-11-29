@@ -13,11 +13,12 @@ is missing the follow-up request is rejected with HTTP 400:
 Open WebUI parses the signature in fine - it survives on the streamed tool call -
 but loses it one step later. It rebuilds the conversation from its own internal
 `function_call` output records, and those records have no field for it. This
-patch adds `extra_content` at the three points where the value is copied:
+patch adds `extra_content` at the four points where the value is copied:
 
   1. middleware.py - creating the `function_call` record during streaming
   2. middleware.py - updating it in the tool execution loop (re-anchored for OWUI 0.13.5)
   3. misc.py       - rebuilding the OpenAI `tool_calls` array from those records
+  4. misc.py       - re-merging a tool-search batch into one call (OWUI 0.13+)
 
 `extra_content` is only ever set when the provider sent one, so providers that
 do not use it (vLLM, OpenAI, Ollama) serialize byte-for-byte as before.
@@ -94,9 +95,25 @@ MISC_NEW = """            pending_tool_calls.append(
                 }
             )"""
 
+# 4. Tool-search batches (OWUI 0.13 `call_tool` with several calls) are replayed as
+#    ONE call under the provider's original id. That rebuilt record must carry the
+#    signature too; split_tool_call_batches copies it onto every member, so the
+#    first member has it.
+MISC_BATCH_OLD = """                        'call_id': batch_id,
+                        **batch['function'],
+                        'status': 'completed',
+                    }"""
+
+MISC_BATCH_NEW = """                        'call_id': batch_id,
+                        **batch['function'],
+                        'status': 'completed',
+                        # HOTPATCH gemini-thought-signature
+                        **({'extra_content': calls[0]['extra_content']} if calls[0].get('extra_content') else {}),
+                    }"""
+
 PATCHES = [
     ("utils/middleware.py", [(MW_STREAM_OLD, MW_STREAM_NEW), (MW_APPEND_OLD, MW_APPEND_NEW)]),
-    ("utils/misc.py", [(MISC_OLD, MISC_NEW)]),
+    ("utils/misc.py", [(MISC_OLD, MISC_NEW), (MISC_BATCH_OLD, MISC_BATCH_NEW)]),
 ]
 
 

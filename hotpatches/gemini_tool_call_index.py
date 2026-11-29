@@ -36,7 +36,12 @@ NEW = """                                        for delta_tool_call in delta_to
                                             # OpenAI-compatible endpoint streams a complete
                                             # tool call with no `index`. Without one the call
                                             # is dropped and the reply comes back empty.
-                                            if tool_call_index is None:
+                                            # Only a delta that names its function is a whole
+                                            # call. A nameless one is an argument fragment and
+                                            # must not be turned into a new call.
+                                            if tool_call_index is None and (
+                                                delta_tool_call.get('function') or {}
+                                            ).get('name'):
                                                 tool_call_index = len(response_tool_calls)
                                                 delta_tool_call['index'] = tool_call_index
 
