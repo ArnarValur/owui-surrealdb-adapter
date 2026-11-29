@@ -29,4 +29,5 @@ RUN python -m owui_surrealdb_adapter.patch --owui-root /app/backend/open_webui
 COPY hotpatches/ /tmp/hotpatches/
 RUN python /tmp/hotpatches/gemini_tool_call_index.py --owui-root /app/backend/open_webui && \
     python /tmp/hotpatches/gemini_thought_signature.py --owui-root /app/backend/open_webui && \
+    python /tmp/hotpatches/gemini_synthetic_signature.py --owui-root /app/backend/open_webui && \
     rm -rf /tmp/hotpatches
