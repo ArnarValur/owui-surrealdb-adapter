@@ -31,7 +31,7 @@ so a broken anchor shows up at `docker build`, never at runtime.
 
 2. **Bump the base image** in `Dockerfile` (`FROM ghcr.io/open-webui/open-webui:X.Y.Z-cuda`).
 
-3. **Build** (tag carries both versions):
+3. **Build** (tag carries both versions), then run `hotpatches/check_in_image.py` inside the image (command in its header). Every line must end in `True`:
 
    ```bash
    docker build -t owui-surrealdb:v<adapter>-owui<X.Y.Z>-cuda .
