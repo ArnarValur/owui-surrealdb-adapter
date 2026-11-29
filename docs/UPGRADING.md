@@ -11,7 +11,8 @@ upgrade means: change one `FROM` line, rebuild, test on PlutoII, then Saturn.
 | Factory branch | `retrieval/vector/factory.py` | the `match vector_type:` block changes shape |
 | `SurrealDBClient(VectorDBBase)` | `retrieval/vector/main.py` (interface) | a method is added to or changed in `VectorDBBase` |
 | Gemini tool-call `index` hotpatch | `utils/middleware.py` | the streaming tool-call loop is rewritten |
-| Gemini `thought_signature` hotpatch | `utils/middleware.py` (+ others, see file) | same |
+| Gemini `thought_signature` hotpatch | `utils/middleware.py`, `utils/misc.py` | same |
+| Gemini synthetic-call signature hotpatch | `routers/openai.py` (`generate_chat_completion`) | the send path is rewritten |
 
 Every patch step looks for exact text and **fails the build** if it is missing,
 so a broken anchor shows up at `docker build`, never at runtime.
@@ -63,4 +64,5 @@ so a broken anchor shows up at `docker build`, never at runtime.
 | 2026-07-29 | 0.9.6 → 0.11.0 | 0.4.0 | moved to official image, no code change |
 | 2026-09-08 | 0.11.3 | 0.4.x | Gemini hotpatches added |
 | 2026-10-14 | 0.12.1 | 0.5.0 | |
+| 2026-11-29 | 0.13.5 | 0.5.2 | Gemini: placeholder signature on OWUI's own hidden memory-recall call |
 | 2026-11-28 | 0.13.5 | 0.5.0 | vector interface unchanged; chat history moves to a new `chat_message` table (one-way) |
