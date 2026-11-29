@@ -16,7 +16,7 @@ but loses it one step later. It rebuilds the conversation from its own internal
 patch adds `extra_content` at the three points where the value is copied:
 
   1. middleware.py - creating the `function_call` record during streaming
-  2. middleware.py - creating it on the non-Responses path
+  2. middleware.py - updating it in the tool execution loop (re-anchored for OWUI 0.13.5)
   3. misc.py       - rebuilding the OpenAI `tool_calls` array from those records
 
 `extra_content` is only ever set when the provider sent one, so providers that
@@ -57,40 +57,29 @@ MW_STREAM_NEW = """                                                    item = {
                                                         ),
                                                     }"""
 
-# 2. Same record, built after the stream finishes when it does not exist yet.
-MW_APPEND_OLD = """                            output.append(
-                                {
-                                    'type': 'function_call',
-                                    'id': call_id or output_id('fc'),
-                                    'call_id': call_id,
-                                    'name': func.get('name', ''),
-                                    'arguments': func.get('arguments', '{}'),
-                                    'status': 'in_progress',
-                                }
-                            )"""
+# 2. The execution loop re-reads each call and updates (or creates) its record.
+#    Since OWUI 0.13 this is an item.update() instead of an output.append().
+MW_APPEND_OLD = """                        item.update(
+                            name=function.get('name', ''),
+                            arguments=function.get('arguments', '{}'),
+                            status='failed' if error else item.get('status', 'in_progress'),
+                        )"""
 
-MW_APPEND_NEW = """                            output.append(
-                                {
-                                    'type': 'function_call',
-                                    'id': call_id or output_id('fc'),
-                                    'call_id': call_id,
-                                    'name': func.get('name', ''),
-                                    'arguments': func.get('arguments', '{}'),
-                                    'status': 'in_progress',
-                                    # HOTPATCH gemini-thought-signature
-                                    **({'extra_content': tc['extra_content']} if tc.get('extra_content') else {}),
-                                }
-                            )"""
+MW_APPEND_NEW = """                        item.update(
+                            name=function.get('name', ''),
+                            arguments=function.get('arguments', '{}'),
+                            status='failed' if error else item.get('status', 'in_progress'),
+                        )
+                        # HOTPATCH gemini-thought-signature
+                        if tool_call.get('extra_content'):
+                            item['extra_content'] = tool_call['extra_content']"""
 
 # 3. Rebuilding the outgoing OpenAI tool_calls array from the stored records.
 MISC_OLD = """            pending_tool_calls.append(
                 {
                     'id': item.get('call_id', ''),
                     'type': 'function',
-                    'function': {
-                        'name': item.get('name', ''),
-                        'arguments': arguments,
-                    },
+                    'function': get_provider_function(item),
                 }
             )"""
 
@@ -98,10 +87,7 @@ MISC_NEW = """            pending_tool_calls.append(
                 {
                     'id': item.get('call_id', ''),
                     'type': 'function',
-                    'function': {
-                        'name': item.get('name', ''),
-                        'arguments': arguments,
-                    },
+                    'function': get_provider_function(item),
                     # HOTPATCH gemini-thought-signature: Gemini 3.x requires its
                     # signed blob back on the follow-up turn or Google returns 400.
                     **({'extra_content': item['extra_content']} if item.get('extra_content') else {}),

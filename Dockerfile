@@ -6,7 +6,7 @@
 # Build:  docker build -t owui-surrealdb .
 # Run:    docker run -e VECTOR_DB=surrealdb -e SURREALDB_URI=ws://surreal:8000/rpc owui-surrealdb
 
-FROM ghcr.io/open-webui/open-webui:0.11.3-cuda
+FROM ghcr.io/open-webui/open-webui:0.13.5-cuda
 
 # Install the adapter package
 COPY . /tmp/owui-surrealdb-adapter
