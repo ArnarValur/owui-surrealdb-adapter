@@ -1,123 +1,113 @@
 # owui-surrealdb-adapter
 
-SurrealDB vector database adapter for [Open WebUI](https://github.com/open-webui/open-webui).
+**SurrealDB as the vector database for [Open WebUI](https://github.com/open-webui/open-webui).**
+Upload a document to a knowledge base, and its chunks are embedded, stored and searched in SurrealDB 3.x with an HNSW (or DiskANN) index. No fork of Open WebUI: the adapter rides on top of the official image.
 
-I fell inlove with SurrealDB recently and I use Open WebUI heavily as my home-made AI platform and laboratory (non-enterprise, pure hobby) and I wanted to find a way to build a bridge between OWUI and SDB.
+Part of the **SurrealDB workshop** at [Merkurial Studio](https://github.com/Merkurial-Studio): small, careful tools built by a human and an AI working as a pair.
 
-This is an attempt to do just that. But with a small twist. Im hoping maybe I can share this to the OWUI community and get it as an official adapter so there is no need to use the docker overlay method.
+```mermaid
+flowchart LR
+  U[You chat with a<br/>knowledge base] --> O[Open WebUI]
+  O -->|VectorDBBase| A[SurrealDBClient<br/>this adapter]
+  A -->|KNN search| S[(SurrealDB 3.x<br/>HNSW index)]
+  S -->|top matches| A --> O --> C[Answer with citations]
+```
 
-## Quick Start
+## Why we built it
+
+We run Open WebUI as a home AI lab, and we already liked SurrealDB for everything else: one database that does documents, graphs, live queries and vectors. Open WebUI had no SurrealDB backend, so we wrote one. We offered it upstream (open-webui PR #22287); it was declined because of SurrealDB's BSL licence. So it lives here as a standalone overlay that anyone can build.
+
+## What it does
+
+- Implements all 9 methods of Open WebUI's `VectorDBBase`: `has_collection`, `insert`, `upsert`, `search`, `query`, `get`, `delete`, `delete_collection`, `reset`.
+- One SurrealDB table per knowledge-base file (`owui_file-<uuid>`), each with its own vector index.
+- **Cascade delete:** deleting a knowledge base also drops the file tables only it used. `purge_orphans` cleans up leftovers.
+- **Hardened:** strict name and filter validation (no query injection), thread-safe client, automatic reconnect with exponential backoff.
+- **Gemini streaming fixes** for Open WebUI, applied at build time from `hotpatches/` (separate from the adapter API).
+
+## How it plugs in
+
+```mermaid
+flowchart TB
+  subgraph Image["docker build"]
+    B[Official Open WebUI image] --> P[pip install adapter]
+    P --> T["patch type.py<br/>+ SURREALDB enum"]
+    P --> F["patch factory.py<br/>+ SurrealDB branch"]
+    P --> H[apply hotpatches]
+  end
+  T & F --> R[VECTOR_DB=surrealdb at runtime]
+```
+
+The patch step edits exactly two Open WebUI files and keeps `.bak` copies. Every patch looks for exact anchor text and **fails the build** if it is missing, so an upstream change shows up at `docker build`, never at runtime.
+
+## Quick start
 
 ### Docker (recommended)
 
-The adapter ships as a Docker overlay — it extends the official Open WebUI image (`ghcr.io/open-webui/open-webui:0.13.5-cuda`), no fork needed. The image build also applies two Gemini streaming fixes from `hotpatches/` to Open WebUI itself.
-
 ```bash
-# Clone and start
-git clone https://github.com/ArnarValur/owui-surrealdb-adapter.git
+git clone https://github.com/Merkurial-Studio/owui-surrealdb-adapter.git
 cd owui-surrealdb-adapter
-
-# Set credentials (change for production!)
-cp .env.example .env
-
-# Launch Open WebUI + SurrealDB
-docker compose up -d
+cp .env.example .env        # set your own SurrealDB credentials
+docker compose up -d        # Open WebUI + SurrealDB
 ```
 
-Open WebUI will be available at **http://localhost:3001** with SurrealDB as the vector backend.
+Open WebUI is then on **http://localhost:3001**, with SurrealDB as the vector store. The image builds on `ghcr.io/open-webui/open-webui:0.13.5-cuda`.
 
-### Standalone (pip)
-
-If you already have Open WebUI installed and want to add SurrealDB support:
+### Into an existing Open WebUI (pip)
 
 ```bash
 pip install -e .
 python -m owui_surrealdb_adapter.patch --owui-root /path/to/open_webui
 ```
 
-Then set `VECTOR_DB=surrealdb` in your Open WebUI config.
+Then set `VECTOR_DB=surrealdb`.
 
 ## Configuration
 
-All settings are via environment variables with sensible defaults:
+| Variable | Default | What it does |
+|---|---|---|
+| `SURREALDB_URI` | `ws://localhost:8000/rpc` | WebSocket or HTTP address |
+| `SURREALDB_NS` / `SURREALDB_DB` | `owui` / `vectors` | Namespace and database |
+| `SURREALDB_USER` / `SURREALDB_PASS` | `root` / `root` | Login (change it) |
+| `SURREALDB_TABLE_PREFIX` | `owui_` | Prefix for every vector table |
+| `SURREALDB_INDEX_TYPE` | `hnsw` | `hnsw` or `diskann` |
+| `SURREALDB_EF_SEARCH` | `40` | KNN effort: higher is more accurate, slower |
+| `SURREALDB_MAX_RETRIES` | `3` | Reconnect attempts on a transport error |
+| `SURREALDB_RETRY_BACKOFF` | `1.0` | First backoff in seconds, doubles each retry |
+| `SURREALDB_CASCADE_DELETE` | `true` | Drop a knowledge base's file tables with it |
+| `SURREALDB_CONNECT_TIMEOUT` | `10` | Ignored for now: the SDK fixes a 10 s open timeout |
 
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `SURREALDB_URI` | `ws://localhost:8000/rpc` | WebSocket or HTTP connection URI |
-| `SURREALDB_NS` | `owui` | SurrealDB namespace |
-| `SURREALDB_DB` | `vectors` | SurrealDB database |
-| `SURREALDB_USER` | `root` | Auth username |
-| `SURREALDB_PASS` | `root` | Auth password |
-| `SURREALDB_TABLE_PREFIX` | `owui_` | Prefix for all vector tables |
-| `SURREALDB_INDEX_TYPE` | `hnsw` | Vector index type (`hnsw` or `diskann`) |
-| `SURREALDB_EF_SEARCH` | `40` | KNN search effort (higher = more accurate, slower) |
-| `SURREALDB_CONNECT_TIMEOUT` | `10` | Currently ignored — the SDK hardcodes a 10 s open timeout |
-| `SURREALDB_MAX_RETRIES` | `3` | Max reconnection attempts on transport failure |
-| `SURREALDB_RETRY_BACKOFF` | `1.0` | Base backoff delay between retries (seconds, doubles each retry) |
-| `SURREALDB_CASCADE_DELETE` | `true` | When a knowledge base is deleted, also drop the file tables only it used |
-
-## How It Works
-
-```
-Open WebUI  →  VectorDBBase interface  →  SurrealDBClient  →  SurrealDB 3.x
-                  (factory.py patch)          (this adapter)      (HNSW index)
-```
-
-The adapter patches two files inside Open WebUI at build time:
-- **type.py** — adds `SURREALDB` to the `VectorType` enum
-- **factory.py** — adds a `case VectorType.SURREALDB:` branch to the factory
-
-At runtime, when `VECTOR_DB=surrealdb`, OWUI routes all vector operations through `SurrealDBClient`, which implements all 9 `VectorDBBase` methods: `has_collection`, `insert`, `upsert`, `search`, `query`, `get`, `delete`, `delete_collection`, and `reset`.
-
-Each knowledge base file gets its own SurrealDB table (`owui_file-{uuid}`) with HNSW-indexed vectors for fast KNN search.
-
-## Dev
+## Tests
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
-
-# Run unit + hardening tests (no SurrealDB needed)
 pytest tests/ --ignore=tests/test_live_integration.py \
-  --ignore=tests/test_cascade_delete.py --ignore=tests/test_metadata_collections.py
-
-# Run ALL tests including live integration (needs SurrealDB on localhost:8000,
-# or set TEST_SURREALDB_URI). test_live_integration.py, test_cascade_delete.py
-# and test_metadata_collections.py all need a live SurrealDB.
-pytest tests/
+  --ignore=tests/test_cascade_delete.py --ignore=tests/test_metadata_collections.py   # no database needed
+pytest tests/                                                                         # needs SurrealDB on :8000
 ```
+
+186 tests (unit, hardening, live integration) pass on SurrealDB 3.2.4. The full RAG path is checked end to end: upload, embed, index, KNN search, cited answer.
 
 ## Upgrading Open WebUI
 
-See [docs/UPGRADING.md](docs/UPGRADING.md): where the adapter hooks into OWUI,
-what to check in each upstream release, backup, test on PlutoII, then Saturn.
-
-## Maintenance routine
-
-- **Weekly (automatic):** a check compares the running OWUI version with the latest
-  upstream release and flags it when a new one is out.
-- **On a new release:** read the release notes, run step 1 of the upgrade checklist
-  (does it touch `retrieval/vector/*`, `utils/middleware.py`, or add migrations?), then
-  build. A broken patch anchor fails the build, so a green build means the patches applied.
-- **Monthly:** confirm the nightly backups exist and run the restore test once.
+See [docs/UPGRADING.md](docs/UPGRADING.md): where the adapter hooks in, what to check in each release, and the backup and test order.
 
 ## Troubleshooting
 
 | Problem | Cause | Fix |
-|---------|-------|-----|
-| `type::thing is not a valid function` | SurrealDB v3.1 renamed it | Already fixed — adapter uses `DELETE table:id` syntax |
-| `table does not exist` on first query | Table created lazily on insert | Upload a file first, then query |
-| Connection drops after idle | WebSocket timeout | Adapter auto-reconnects with exponential backoff |
-| Dimension mismatch after model change | Old vectors have different size | Delete and re-upload affected knowledge bases |
+|---|---|---|
+| `table does not exist` on the first query | Tables are made on first insert | Upload a file first |
+| Connection drops after idle | WebSocket timeout | Handled: auto-reconnect with backoff |
+| Dimension mismatch after changing the embedding model | Old vectors have another size | Delete and re-upload those knowledge bases |
 
-## Status
+## Known limits
 
-- ✅ All 9 VectorDBBase methods implemented
-- ✅ Production hardened — SQL injection prevention, reconnect logic, thread safety
-- ✅ 186 tests passing (unit, hardening and live integration)
-- ✅ Docker overlay — extends OWUI 0.13.5-cuda, no fork needed
-- ✅ Full RAG pipeline verified: upload → embed → HNSW → KNN search → cited answer
-- ❌ Upstream: Open WebUI PR #22287 (SurrealDB as a VectorDB) was refused by the maintainer over SurrealDB's BSL licence. The goal is now a standalone overlay package, maintained here.
+- Open WebUI's single-file delete endpoint calls `delete()` with no ids or filter, which the adapter treats as a no-op, so that path leaves the file's table. Deleting from inside a knowledge base works.
+
+## How this was built
+
+Versions follow SemVer 0.x until stable ([ADR-0001](conductor/adr/0001-semver-zero-x-until-stable.md)). The `conductor/` folder is the pair's shared logbook: the current state (`pulse.md`), session handoffs (`relay.md`), tracks and decisions.
 
 ## License
 
